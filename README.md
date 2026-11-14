@@ -28,7 +28,7 @@ klassische Outlook unter Windows.
 
 4. Klassisches Outlook starten.
 5. In der Nachrichtenliste eine E-Mail rechtsklicken. Dort steht **SmartMove**
-   mit dynamischen **Move To …**-Vorschlägen sowie den Befehlen
+   mit dynamischen **Move To …**-Vorschlägen, **Search** sowie den Befehlen
    **Absender auf LinkedIn suchen**, **Statistik initial erstellen** und
    **Statistik als JSON exportieren**.
 
@@ -72,9 +72,12 @@ Outlooks `CrashingAddinList` und `DisabledItems`.
 
 ## Eigene E-Mail-Adressen konfigurieren
 
-SmartMove erkennt gesendete beziehungsweise selbst weitergeleitete Nachrichten
-an einer frei konfigurierbaren Liste eigener E-Mail-Adressen. Die Datei wird
-beim ersten Start von Outlook automatisch angelegt und liegt unter:
+SmartMove erkennt eigene Absender automatisch an den SMTP-Adressen der
+eingerichteten Outlook-Konten. Nachrichten im jeweiligen Ordner „Gesendete
+Elemente“ verwenden für Vorschläge ebenfalls die „An“-Empfänger, auch bei
+zusätzlichen Aliasadressen. Für bereits abgelegte Nachrichten und weitere
+Aliase ergänzt eine frei konfigurierbare Liste die erkannten Kontoadressen.
+Die Datei wird beim ersten Start von Outlook automatisch angelegt und liegt unter:
 
 ```text
 %LOCALAPPDATA%\SmartMove\settings.json
@@ -106,10 +109,13 @@ den jeweiligen Windows-Benutzer und wird nicht im Projektverzeichnis abgelegt.
 
 Nach jeder Änderung an `settings.json` muss **Statistik initial erstellen**
 erneut ausgeführt werden. Dadurch wird die bestehende Statistik vollständig mit
-der neuen Adressliste aufgebaut. Eine Nachricht, deren Absender in
-`ownAddresses` steht, wird anhand ihrer „An“-Empfänger ausgewertet. Bei allen
+der neuen Adressliste aufgebaut. Eine Nachricht, deren Absender zu einem
+Outlook-Konto oder `ownAddresses` gehört, wird anhand ihrer „An“-Empfänger ausgewertet. Bei allen
 anderen Nachrichten verwendet SmartMove weiterhin die Absenderadresse. Ist die
-Liste leer, findet keine besondere Behandlung eigener Nachrichten statt.
+Liste leer, werden weiterhin die automatisch erkannten Kontoadressen verwendet.
+Eigene Adressen unter den „An“-Empfängern werden nicht als Ablagekontakt gezählt.
+Interne Exchange-Absenderadressen werden nach Möglichkeit in SMTP-Adressen
+aufgelöst, damit eingegangene und gesendete Nachrichten dieselben Kontakte treffen.
 
 ## Statistik
 
@@ -121,7 +127,7 @@ technische Synchronisationsordner werden ausgelassen. Unterordner des
 Posteingangs werden als mögliche Ablageordner berücksichtigt.
 
 SmartMove liest pro Nachricht Nachrichtenklasse, Absenderadresse und Betreff.
-Steht der Absender in der konfigurierten Liste `ownAddresses`, liest es
+Gehört der Absender zu einem Outlook-Konto oder zur Liste `ownAddresses`, liest es
 zusätzlich die „An“-Empfänger und verwendet deren E-Mail-Adressen statt der
 Absenderadresse. Bei mehreren „An“-Empfängern zählt jede unterschiedliche
 Adresse einmal pro Nachricht. Nachrichtentext und Anhänge werden nicht gelesen.
@@ -202,6 +208,19 @@ ohne zusätzliche Bestätigung. Bei einer Mehrfachauswahl werden alle ausgewähl
 E-Mails verschoben; die Vorschläge basieren dabei auf der ersten Nachricht. Zur
 kompakten Anzeige enthält der Menütext nur die letzten beiden Ebenen des
 Ordnerpfads. Intern bleibt der Zielordner über StoreID und EntryID eindeutig.
+
+**SmartMove > Search** öffnet ein Suchfenster mit Eingabefeld und einer Liste
+der vollständigen Zielordnerpfade. Beim Tippen wird ohne Beachtung der Groß- und
+Kleinschreibung nach Teilen des Namens oder Pfads gefiltert. Mehrere durch
+Leerzeichen getrennte Begriffe müssen alle im Pfad vorkommen. Die Pfeiltasten
+wählen einen Treffer; **Enter** oder ein **Doppelklick** verschiebt die ausgewählten
+E-Mails direkt in diesen Ordner. **Esc** schließt das Fenster ohne Verschieben.
+
+Die Suche verwendet die bereits im SQLite-Index gespeicherten Ablageordner,
+einschließlich leerer Ordner. Es gelten dieselben Ordnerausschlüsse wie beim
+Statistikscan. Fehlt der Index oder wurden Ordner neu angelegt, umbenannt oder
+gelöscht, bitte **Statistik initial erstellen** ausführen. Während eines Scans
+steht die Suche nicht zur Verfügung.
 
 ## LinkedIn-Suche
 

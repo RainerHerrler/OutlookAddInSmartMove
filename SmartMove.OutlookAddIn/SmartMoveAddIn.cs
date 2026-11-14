@@ -54,6 +54,10 @@ namespace SmartMove.OutlookAddIn
                 getVisible=""GetSuggestionVisible""
                 onAction=""OnMoveSuggestion"" />
         <menuSeparator id=""SmartMove.SuggestionSeparator"" />
+        <button id=""SmartMove.SearchButton""
+                label=""Search""
+                screentip=""Zielordner nach Name oder Pfad suchen""
+                onAction=""OnSearchFolder"" />
         <button id=""SmartMove.SearchLinkedInButton""
                 label=""Absender auf LinkedIn suchen""
                 screentip=""LinkedIn-Personensuche öffnen""
@@ -108,6 +112,72 @@ namespace SmartMove.OutlookAddIn
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
+        }
+
+        public void OnSearchFolder(Office.IRibbonControl control)
+        {
+            Outlook.Explorer explorer = null;
+            try
+            {
+                if (activeScanner != null)
+                {
+                    MessageBox.Show("Bitte warten Sie, bis der laufende Scan beendet ist.", "SmartMove",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                var application = outlookApplication as Outlook.Application;
+                if (application == null)
+                {
+                    throw new InvalidOperationException("Die Outlook-Anwendung ist nicht verfügbar.");
+                }
+                var folders = StatisticsDatabase.GetIndexedFolders();
+                if (folders.Count == 0)
+                {
+                    MessageBox.Show("Es sind noch keine Zielordner im Index. Bitte zuerst ‚Statistik initial erstellen‘ ausführen.",
+                        "SmartMove", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                explorer = application.ActiveExplorer();
+                if (explorer == null)
+                {
+                    throw new InvalidOperationException("Es ist kein Outlook-Nachrichtenfenster geöffnet.");
+                }
+                using (var dialog = new FolderSearchForm(folders))
+                {
+                    ((IOleWindow)explorer).GetWindow(out IntPtr handle);
+                    if (dialog.ShowDialog(new OutlookWindow(handle)) == DialogResult.OK)
+                    {
+                        suggestionMenu.MoveSelection(application, dialog.SelectedFolder);
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                WriteDiagnostic("Folder search failed: " + exception);
+                MessageBox.Show("Die Ordnersuche oder das Verschieben ist fehlgeschlagen.\n\n" + exception.Message,
+                    "SmartMove", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                ReleaseCom(explorer);
+            }
+        }
+
+        private sealed class OutlookWindow : IWin32Window
+        {
+            public OutlookWindow(IntPtr handle) { Handle = handle; }
+            public IntPtr Handle { get; }
+        }
+
+        [ComImport]
+        [Guid("00000114-0000-0000-C000-000000000046")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IOleWindow
+        {
+            void GetWindow(out IntPtr handle);
+            void ContextSensitiveHelp([MarshalAs(UnmanagedType.Bool)] bool enterMode);
         }
 
         public void OnSearchLinkedIn(Office.IRibbonControl control)

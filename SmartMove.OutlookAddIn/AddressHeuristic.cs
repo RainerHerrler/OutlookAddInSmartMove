@@ -8,6 +8,145 @@ namespace SmartMove.OutlookAddIn
     internal static class AddressHeuristic
     {
         private const string RecipientSmtpProperty = "http://schemas.microsoft.com/mapi/proptag/0x39FE001E";
+        private const string SenderSmtpProperty = "http://schemas.microsoft.com/mapi/proptag/0x5D01001F";
+
+        public static ISet<string> LoadOwnAddresses(Outlook.Application application)
+        {
+            var addresses = SmartMoveConfiguration.LoadOwnAddresses();
+            Outlook.NameSpace session = null;
+            Outlook.Accounts accounts = null;
+            try
+            {
+                session = application.Session;
+                accounts = session.Accounts;
+                for (int index = 1; index <= accounts.Count; index++)
+                {
+                    Outlook.Account account = null;
+                    try
+                    {
+                        account = accounts[index];
+                        string address = Normalize(account.SmtpAddress);
+                        if (address.Contains("@"))
+                        {
+                            addresses.Add(address);
+                        }
+                    }
+                    catch (COMException)
+                    {
+                        // Keep configured aliases even if an account is unavailable.
+                    }
+                    finally
+                    {
+                        ReleaseCom(account);
+                    }
+                }
+            }
+            catch (COMException exception)
+            {
+                SmartMoveAddIn.WriteDiagnostic("Account address lookup failed: " + exception.Message);
+            }
+            finally
+            {
+                ReleaseCom(accounts);
+                ReleaseCom(session);
+            }
+            return addresses;
+        }
+
+        public static string GetSenderAddress(Outlook.MailItem mailItem)
+        {
+            Outlook.PropertyAccessor accessor = null;
+            Outlook.AddressEntry entry = null;
+            Outlook.ExchangeUser user = null;
+            try
+            {
+                try
+                {
+                    accessor = mailItem.PropertyAccessor;
+                    string smtp = Normalize(accessor.GetProperty(SenderSmtpProperty) as string);
+                    if (smtp.Contains("@"))
+                    {
+                        return smtp;
+                    }
+                }
+                catch (COMException)
+                {
+                    // Resolve Exchange addresses through the address book below.
+                }
+
+                string address = Normalize(mailItem.SenderEmailAddress);
+                if (address.Contains("@"))
+                {
+                    return address;
+                }
+                try
+                {
+                    entry = mailItem.Sender;
+                    user = entry?.GetExchangeUser();
+                    string smtp = Normalize(user?.PrimarySmtpAddress);
+                    if (smtp.Contains("@"))
+                    {
+                        return smtp;
+                    }
+                    if (entry != null)
+                    {
+                        ReleaseCom(accessor);
+                        accessor = null;
+                        accessor = entry.PropertyAccessor;
+                        smtp = Normalize(accessor.GetProperty(RecipientSmtpProperty) as string);
+                        if (smtp.Contains("@"))
+                        {
+                            return smtp;
+                        }
+                    }
+                }
+                catch (COMException)
+                {
+                    // The original address remains usable for legacy statistics.
+                }
+                return address;
+            }
+            finally
+            {
+                ReleaseCom(user);
+                ReleaseCom(entry);
+                ReleaseCom(accessor);
+            }
+        }
+
+        public static bool IsOutgoing(Outlook.MailItem mailItem, string senderAddress, ISet<string> ownAddresses)
+        {
+            if (IsOwnSender(senderAddress, ownAddresses))
+            {
+                return true;
+            }
+
+            // Sent Items also works for aliases and shared mailboxes not configured as accounts.
+            object parent = null;
+            Outlook.Store store = null;
+            Outlook.MAPIFolder sentFolder = null;
+            try
+            {
+                parent = mailItem.Parent;
+                if (parent is Outlook.MAPIFolder folder)
+                {
+                    store = folder.Store;
+                    sentFolder = store.GetDefaultFolder(Outlook.OlDefaultFolders.olFolderSentMail);
+                    return sentFolder != null && string.Equals(folder.EntryID, sentFolder.EntryID, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch (COMException)
+            {
+                // Some archive stores do not provide a Sent Items folder.
+            }
+            finally
+            {
+                ReleaseCom(sentFolder);
+                ReleaseCom(store);
+                ReleaseCom(parent);
+            }
+            return false;
+        }
 
         public static bool IsOwnSender(string senderAddress, ISet<string> ownAddresses)
         {

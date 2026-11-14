@@ -48,7 +48,7 @@ namespace SmartMove.OutlookAddIn
         {
             try
             {
-                ownAddresses = SmartMoveConfiguration.LoadOwnAddresses();
+                ownAddresses = AddressHeuristic.LoadOwnAddresses(application);
                 session = application.Session;
                 DiscoverFolders();
                 if (folders.Count == 0)
@@ -148,7 +148,7 @@ namespace SmartMove.OutlookAddIn
                                 senderAddress = AddressHeuristic.Normalize(ReadString(row, SenderAddressColumn));
                             }
 
-                            if (AddressHeuristic.IsOwnSender(senderAddress, ownAddresses))
+                            if (!senderAddress.Contains("@") || AddressHeuristic.IsOwnSender(senderAddress, ownAddresses))
                             {
                                 object item = null;
                                 try
@@ -159,9 +159,20 @@ namespace SmartMove.OutlookAddIn
                                         item = session.GetItemFromID(entryId, currentFolder.StoreID);
                                         if (item is Outlook.MailItem mailItem)
                                         {
-                                            foreach (string address in AddressHeuristic.GetToAddresses(mailItem))
+                                            senderAddress = AddressHeuristic.GetSenderAddress(mailItem);
+                                            if (AddressHeuristic.IsOwnSender(senderAddress, ownAddresses))
                                             {
-                                                database.Increment(address, currentFolderId);
+                                                foreach (string address in AddressHeuristic.GetToAddresses(mailItem))
+                                                {
+                                                    if (!ownAddresses.Contains(address))
+                                                    {
+                                                        database.Increment(address, currentFolderId);
+                                                    }
+                                                }
+                                            }
+                                            else if (!string.IsNullOrEmpty(senderAddress))
+                                            {
+                                                database.Increment(senderAddress, currentFolderId);
                                             }
                                         }
                                     }
@@ -225,6 +236,7 @@ namespace SmartMove.OutlookAddIn
                     currentFolderId = database.EnsureFolder(descriptor.StoreId, descriptor.EntryId, descriptor.Path);
                     currentTable = currentFolder.GetTable(null, Outlook.OlTableContents.olUserItems);
                     currentTable.Columns.RemoveAll();
+                    currentTable.Columns.Add(EntryIdColumn);
                     currentTable.Columns.Add(MessageClassColumn);
                     currentTable.Columns.Add(SenderSmtpColumn);
                     currentTable.Columns.Add(SenderAddressColumn);

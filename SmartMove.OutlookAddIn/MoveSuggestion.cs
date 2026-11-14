@@ -4,7 +4,8 @@ namespace SmartMove.OutlookAddIn
     {
         Sender,
         Recipient,
-        SubjectWords
+        SubjectWords,
+        FolderSearch
     }
 
     internal sealed class MoveSuggestion

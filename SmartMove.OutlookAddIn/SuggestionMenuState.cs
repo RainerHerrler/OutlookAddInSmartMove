@@ -8,7 +8,6 @@ namespace SmartMove.OutlookAddIn
 {
     internal sealed class SuggestionMenuState
     {
-        private const string SenderSmtpProperty = "http://schemas.microsoft.com/mapi/proptag/0x5D01001F";
         private readonly Dictionary<string, MoveSuggestion> slots =
             new Dictionary<string, MoveSuggestion>(StringComparer.OrdinalIgnoreCase);
         private string selectionKey;
@@ -55,6 +54,11 @@ namespace SmartMove.OutlookAddIn
                 throw new InvalidOperationException("Der gewählte SmartMove-Vorschlag ist nicht mehr verfügbar.");
             }
 
+            return MoveSelection(application, suggestion);
+        }
+
+        public int MoveSelection(Outlook.Application application, MoveSuggestion suggestion)
+        {
             Outlook.NameSpace session = null;
             Outlook.MAPIFolder destination = null;
             Outlook.Explorer explorer = null;
@@ -141,12 +145,12 @@ namespace SmartMove.OutlookAddIn
 
                 Clear();
                 selectionKey = currentKey;
-                string senderAddress = GetSenderAddress(mailItem);
+                string senderAddress = AddressHeuristic.GetSenderAddress(mailItem);
                 IReadOnlyCollection<string> words = SubjectWordExtractor.Extract(mailItem.Subject);
-                ISet<string> ownAddresses = SmartMoveConfiguration.LoadOwnAddresses();
-                bool ownSender = AddressHeuristic.IsOwnSender(senderAddress, ownAddresses);
+                ISet<string> ownAddresses = AddressHeuristic.LoadOwnAddresses(application);
+                bool ownSender = AddressHeuristic.IsOutgoing(mailItem, senderAddress, ownAddresses);
                 IEnumerable<string> addresses = ownSender
-                    ? AddressHeuristic.GetToAddresses(mailItem)
+                    ? AddressHeuristic.GetToAddresses(mailItem).Where(address => !ownAddresses.Contains(address))
                     : new[] { senderAddress };
                 List<MoveSuggestion> senderSuggestions = StatisticsDatabase.GetAddressSuggestions(
                     addresses, 2, ownSender ? SuggestionSource.Recipient : SuggestionSource.Sender);
@@ -200,31 +204,6 @@ namespace SmartMove.OutlookAddIn
                 slots[idPrefix + index] = suggestion;
                 index++;
             }
-        }
-
-        private static string GetSenderAddress(Outlook.MailItem mailItem)
-        {
-            Outlook.PropertyAccessor accessor = null;
-            try
-            {
-                accessor = mailItem.PropertyAccessor;
-                object value = accessor.GetProperty(SenderSmtpProperty);
-                string smtp = value as string;
-                if (!string.IsNullOrWhiteSpace(smtp))
-                {
-                    return AddressHeuristic.Normalize(smtp);
-                }
-            }
-            catch
-            {
-                // Fall back to Outlook's regular sender address below.
-            }
-            finally
-            {
-                ReleaseCom(accessor);
-            }
-
-            return AddressHeuristic.Normalize(mailItem.SenderEmailAddress);
         }
 
         private static string ShortenPath(string path)

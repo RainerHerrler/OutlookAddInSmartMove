@@ -278,6 +278,40 @@ ORDER BY t.total_count DESC, s.word COLLATE NOCASE,
             return senders.Count;
         }
 
+        public static List<MoveSuggestion> GetIndexedFolders(string sourceDatabasePath = null)
+        {
+            var result = new List<MoveSuggestion>();
+            string databasePath = sourceDatabasePath ?? DatabasePath;
+            if (!File.Exists(databasePath))
+            {
+                return result;
+            }
+
+            using (var connection = new SQLiteConnection("Data Source=" + databasePath + ";Version=3;Read Only=True;"))
+            {
+                connection.Open();
+                using (SQLiteCommand command = connection.CreateCommand())
+                {
+                    // Read folders directly so empty folders are searchable as well.
+                    command.CommandText = "SELECT store_id, entry_id, folder_path FROM folders ORDER BY folder_path COLLATE NOCASE;";
+                    using (SQLiteDataReader reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            result.Add(new MoveSuggestion
+                            {
+                                StoreId = reader.GetString(0),
+                                FolderEntryId = reader.GetString(1),
+                                FolderPath = reader.GetString(2),
+                                Source = SuggestionSource.FolderSearch
+                            });
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+
         public static List<MoveSuggestion> GetSenderSuggestions(string senderAddress, int limit, string sourceDatabasePath = null)
         {
             return GetAddressSuggestions(new[] { senderAddress }, limit, SuggestionSource.Sender, sourceDatabasePath);
