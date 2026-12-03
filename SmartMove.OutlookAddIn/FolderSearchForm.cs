@@ -20,60 +20,80 @@ namespace SmartMove.OutlookAddIn
         {
             this.folders = folders;
             Text = "SmartMove – Search";
-            ClientSize = new Size(780, 440);
-            MinimumSize = new Size(540, 320);
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = new Font("Segoe UI", 10F, FontStyle.Regular, GraphicsUnit.Point);
+            ClientSize = new Size(960, 500);
+            MinimumSize = new Size(600, 360);
             StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false;
             MaximizeBox = false;
             ShowInTaskbar = false;
 
+            // Rows and buttons size themselves, so nothing is clipped at any DPI or font scaling.
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16, 12, 16, 12),
+                ColumnCount = 1,
+                RowCount = 5
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             var label = new Label
             {
                 Text = "Zielordner suchen (Name oder Pfad):",
-                Location = new Point(16, 14),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 6)
             };
             searchBox = new TextBox
             {
-                Location = new Point(16, 38),
-                Size = new Size(748, 24),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, 10),
                 TabIndex = 0
             };
             results = new ListBox
             {
-                Location = new Point(16, 72),
-                Size = new Size(748, 302),
-                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-                DisplayMember = nameof(MoveSuggestion.FolderPath),
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0),
+                FormattingEnabled = true,
                 HorizontalScrollbar = true,
                 IntegralHeight = false,
                 TabIndex = 1
             };
+            results.Format += (sender, args) => args.Value = DisplayPath(args.ListItem as MoveSuggestion);
             status = new Label
             {
-                Location = new Point(16, 384),
-                Size = new Size(748, 18),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
+                AutoSize = true,
+                Margin = new Padding(0, 10, 0, 10)
             };
-            moveButton = new Button
+            moveButton = CreateButton("Verschieben", 2);
+            var cancelButton = CreateButton("Abbrechen", 3);
+            cancelButton.DialogResult = DialogResult.Cancel;
+            cancelButton.Margin = new Padding(10, 0, 0, 0);
+            var buttons = new FlowLayoutPanel
             {
-                Text = "Verschieben",
-                Location = new Point(526, 408),
-                Size = new Size(114, 26),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
-                TabIndex = 2
+                FlowDirection = FlowDirection.RightToLeft,
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false,
+                Margin = new Padding(0)
             };
-            var cancelButton = new Button
-            {
-                Text = "Abbrechen",
-                DialogResult = DialogResult.Cancel,
-                Location = new Point(650, 408),
-                Size = new Size(114, 26),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
-                TabIndex = 3
-            };
-            Controls.AddRange(new Control[] { label, searchBox, results, status, moveButton, cancelButton });
+            buttons.Controls.Add(cancelButton);
+            buttons.Controls.Add(moveButton);
+
+            layout.Controls.Add(label, 0, 0);
+            layout.Controls.Add(searchBox, 0, 1);
+            layout.Controls.Add(results, 0, 2);
+            layout.Controls.Add(status, 0, 3);
+            layout.Controls.Add(buttons, 0, 4);
+            Controls.Add(layout);
             AcceptButton = moveButton;
             CancelButton = cancelButton;
             searchBox.TextChanged += (sender, args) => FilterFolders();
@@ -91,6 +111,28 @@ namespace SmartMove.OutlookAddIn
             FilterFolders();
         }
 
+        private static Button CreateButton(string text, int tabIndex)
+        {
+            return new Button
+            {
+                Text = text,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(130, 36),
+                Padding = new Padding(14, 4, 14, 4),
+                Margin = new Padding(0),
+                TabIndex = tabIndex
+            };
+        }
+
+        // Folder paths start with the account/store name ("\\konto@example.org\Posteingang\…"); show them without it.
+        private static string DisplayPath(MoveSuggestion folder)
+        {
+            string path = (folder?.FolderPath ?? string.Empty).TrimStart('\\');
+            int separator = path.IndexOf('\\');
+            return separator >= 0 && separator < path.Length - 1 ? path.Substring(separator + 1) : path;
+        }
+
         private void FilterFolders()
         {
             MoveSuggestion previous = SelectedFolder;
@@ -101,7 +143,8 @@ namespace SmartMove.OutlookAddIn
                 results.Items.Clear();
                 foreach (MoveSuggestion folder in folders)
                 {
-                    if (terms.All(term => folder.FolderPath.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0))
+                    string path = DisplayPath(folder);
+                    if (terms.All(term => path.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0))
                     {
                         results.Items.Add(folder);
                     }

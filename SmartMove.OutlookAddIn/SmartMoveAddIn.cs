@@ -74,6 +74,18 @@ namespace SmartMove.OutlookAddIn
                 onAction=""OnExportStatistics"" />
       </menu>
     </contextMenu>
+    <contextMenu idMso=""ContextMenuFolder"">
+      <button id=""SmartMove.MarkdownExport""
+              label=""Als Markdown exportieren""
+              screentip=""E-Mails, Anhänge und Unterordner exportieren""
+              onAction=""OnExportFolderMarkdown"" />
+    </contextMenu>
+    <contextMenu idMso=""ContextMenuStore"">
+      <button id=""SmartMove.StoreMarkdownExport""
+              label=""Als Markdown exportieren""
+              screentip=""E-Mails, Anhänge und Unterordner exportieren""
+              onAction=""OnExportFolderMarkdown"" />
+    </contextMenu>
   </contextMenus>
 </customUI>";
         }
@@ -272,6 +284,86 @@ namespace SmartMove.OutlookAddIn
             activeScanner.Start();
         }
 
+        public void OnExportFolderMarkdown(Office.IRibbonControl control)
+        {
+            const string title = "SmartMove – Markdown-Export";
+            object context = null;
+            Outlook.MAPIFolder rootFolder = null;
+            Outlook.Explorer explorer = null;
+            OutlookWindow owner = null;
+            try
+            {
+                context = control.Context;
+                var folder = context as Outlook.MAPIFolder;
+                if (context is Outlook.Store store)
+                {
+                    rootFolder = store.GetRootFolder();
+                    folder = rootFolder;
+                }
+
+                if (folder == null)
+                {
+                    throw new InvalidOperationException("Der angeklickte Outlook-Ordner ist nicht verfügbar.");
+                }
+
+                explorer = (outlookApplication as Outlook.Application)?.ActiveExplorer();
+                if (explorer != null)
+                {
+                    ((IOleWindow)explorer).GetWindow(out IntPtr handle);
+                    owner = new OutlookWindow(handle);
+                }
+
+                string destination;
+                using (var dialog = new FolderBrowserDialog
+                {
+                    Description = "Zielverzeichnis für den Markdown-Export auswählen",
+                    SelectedPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                })
+                {
+                    if (dialog.ShowDialog(owner) != DialogResult.OK)
+                    {
+                        return;
+                    }
+
+                    destination = dialog.SelectedPath;
+                }
+
+                var export = new OutlookMarkdownExporter(destination, folder.Name);
+                Cursor previousCursor = Cursor.Current;
+                try
+                {
+                    Cursor.Current = Cursors.WaitCursor;
+                    export.Export(folder);
+                }
+                finally
+                {
+                    Cursor.Current = previousCursor;
+                }
+
+                string message = string.Format("{0:N0} E-Mails exportiert.\n\n{1}", export.ExportedEmails, export.Destination);
+                if (export.Errors > 0)
+                {
+                    message += string.Format("\n\n{0:N0} Fehler beim Lesen von Ordnern oder beim Export von E-Mails und Anhängen.\n\nErste Fehlermeldung\n{1}",
+                        export.Errors, export.FirstError);
+                }
+
+                MessageBox.Show(owner, message, title, MessageBoxButtons.OK,
+                    export.Errors == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            }
+            catch (Exception exception)
+            {
+                WriteDiagnostic("Markdown export failed: " + exception.GetType().Name + " (" + exception.HResult + ")");
+                MessageBox.Show(owner, "Der Export ist fehlgeschlagen.\n\n" + exception.Message,
+                    title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                ReleaseCom(explorer);
+                ReleaseCom(rootFolder);
+                ReleaseCom(context);
+            }
+        }
+
         public void OnExportStatistics(Office.IRibbonControl control)
         {
             WriteDiagnostic("OnExportStatistics");
@@ -356,7 +448,7 @@ namespace SmartMove.OutlookAddIn
             outlookApplication = null;
         }
 
-        private static void ReleaseCom(object value)
+        internal static void ReleaseCom(object value)
         {
             if (value != null && Marshal.IsComObject(value))
             {

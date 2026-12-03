@@ -45,6 +45,20 @@ Unblock-File .\build.ps1, .\install.ps1, .\uninstall.ps1
 .\install.ps1
 ```
 
+## E-Mails als Markdown exportieren
+
+Im Outlook-Ordnerbaum den gewünschten Ordner rechtsklicken,
+**Als Markdown exportieren** wählen und das Zielverzeichnis auswählen.
+SmartMove legt darin den gewählten Ordner samt Unterordnern an und speichert jede
+E-Mail mit Betreff, Absender, Datum und Nachrichtentext als Markdown-Datei.
+
+- E-Mail-Datei: `YYYY-MM-DD-HH-mm-ss-Absender-Betreff.md` mit Sendezeit im 24-Stunden-Format.
+- Anhang: `YYYY-MM-DD-HH-mm-ss-Absender-Betreff-Dateiname.ext` im selben
+  Verzeichnis. Die Markdown-Datei enthält relative Links zu den exportierten Anhängen.
+
+SmartMove ersetzt unzulässige Zeichen in Dateinamen und nummeriert Kollisionen.
+Jeder erneute Export in dasselbe Zielverzeichnis erhält einen eigenen Ordner.
+
 ## Deinstallieren
 
 Outlook schließen und dann ausführen:
@@ -57,9 +71,10 @@ Outlook schließen und dann ausführen:
 
 Falls Outlook den Eintrag nicht zeigt, unter
 `Datei > Optionen > Add-Ins > Verwalten: COM-Add-Ins` prüfen, ob **SmartMove**
-aktiv ist. Der Eintrag erscheint beim Rechtsklick auf eine E-Mail-Zeile in der
-Nachrichtenliste, nicht beim Rechtsklick auf den Text im Lesebereich. Das Add-in
-funktioniert nur im klassischen Outlook.
+aktiv ist. Das Untermenü **SmartMove** erscheint beim Rechtsklick auf eine
+E-Mail-Zeile in der Nachrichtenliste. **Als Markdown exportieren** erscheint beim
+Rechtsklick auf einen Ordner im Ordnerbaum. Das Add-in funktioniert nur im
+klassischen Outlook.
 
 Das Diagnoseprotokoll liegt unter
 `%LOCALAPPDATA%\SmartMove\SmartMove.log`. Es enthält keine E-Mail-Daten.
